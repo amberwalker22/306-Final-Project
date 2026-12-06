@@ -159,6 +159,56 @@ state_lookup <- tibble(
        JOLTS_Layoffs_Discharges_k
    )
  
+ # ===== QCEW DATA CLEANING =====
+ 
+ qcew_clean <- qcew_raw |>
+   filter(
+     # Remove non-county geographic records
+     !str_detect(area_fips, "(000|999)$"),
+     
+     # Restrict to 50 states and DC
+     str_sub(area_fips, 1, 2) <= "56"
+   ) |>
+   mutate(
+     # Extract state FIPS code for joining
+     state_fips = str_sub(area_fips, 1, 2),
+     
+     # Clean industry display labels
+     industry_clean = str_replace_all(industry_label, "_", " "),
+     
+     # Engineered feature: average workplace size
+     workers_per_estab = annual_avg_emplvl / annual_avg_estabs
+   ) |>
+   left_join(state_lookup, by = "state_fips")
+ 
+ # ===== OEWS MSA DATA CLEANING =====
+
+msa_clean <- oews_msa |>
+  mutate(
+    # Shorten metropolitan display labels
+    metro_clean = str_replace(
+      area_title, "-[^,]+(?=,)", ""
+    ),
+
+    # Clean occupation display labels
+    occupation_clean = str_remove(
+      occ_title, ", All Other$"
+    ),
+
+    # Engineered feature: 90th-to-10th percentile wage ratio
+    spread_ratio = if_else(
+      a_pct10 > 0,
+      a_pct90 / a_pct10,
+      NA_real_
+    ),
+
+    # Engineered feature: relative mean-median wage difference
+    pay_skew = if_else(
+      a_median > 0,
+      (a_mean - a_median) / a_median,
+      NA_real_
+    )
+  )
  
 
 # --- END STEP 1b -------------------------------------------------------------
