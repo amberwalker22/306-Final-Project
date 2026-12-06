@@ -98,22 +98,22 @@ state_lookup <- tibble(
 #
 # 1a. Uncomment and load the CSVs you plan to use from `data/`:
 # --- YOUR CODE HERE (STEP 1a: Load CSVs from data/) --------------------------
-# qcew_raw <- read_csv(
-#   "data/bls_qcew_county.csv",
-#   col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
-#   show_col_types = FALSE
-# )
-# ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
+ qcew_raw <- read_csv(
+   "data/bls_qcew_county.csv",
+   col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
+   show_col_types = FALSE
+ )
+ ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
 # oews_nat <- read_csv(
 #   "data/bls_oews_national.csv",
 #   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
 #   show_col_types = FALSE
 # )
-# oews_msa <- read_csv(
-#   "data/bls_oews_msa.csv",
-#   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
-#   show_col_types = FALSE
-# )
+ oews_msa <- read_csv(
+   "data/bls_oews_msa.csv",
+   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
+   show_col_types = FALSE
+ )
 
 
 # --- END STEP 1a -------------------------------------------------------------
@@ -129,6 +129,37 @@ state_lookup <- tibble(
 #     quits_to_layoffs, workers_per_estab, spread_ratio, pay_skew, Metro Pay Premium)
 # --- YOUR CODE HERE (STEP 1b: Clean, Audit & Engineer Features) --------------
 
+ # Restructure data to one row per month
+ ts_clean <- ts_raw |>
+   pivot_wider(
+     id_cols = c(date, year, month),
+     names_from = metric,
+     values_from = value
+   ) |>
+   arrange(date) |>
+   mutate(
+     # Calendar and economic period variables
+     month_label = month(date, label = TRUE),
+     
+     era = case_when(
+       year <= 2019 ~ "2015-2019",
+       year == 2020 ~ "2020",
+       year <= 2023 ~ "2021-2023",
+       TRUE ~ "2024-2025"
+     ),
+     
+     # Engineered feature: inflation-adjusted hourly wages
+     # Reference period: December 2025
+     Real_Wage = Avg_Hourly_Earnings_Private *
+       (CPI_All_Items[date == as.Date("2025-12-01")] /
+          CPI_All_Items),
+     
+     # Engineered feature: ratio of quits to layoffs
+     quits_to_layoffs = JOLTS_Quits_k /
+       JOLTS_Layoffs_Discharges_k
+   )
+ 
+ 
 
 # --- END STEP 1b -------------------------------------------------------------
 
