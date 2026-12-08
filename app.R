@@ -39,6 +39,8 @@ library(tidyverse)
 library(lubridate)
 library(scales)
 library(broom)
+library(readr)
+library(dplyr)
 
 # Shared colorblind-safe ggplot2 theme (feel free to customize)
 theme_bls <- function(base_size = 12) {
@@ -103,6 +105,7 @@ state_lookup <- tibble(
    col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
    show_col_types = FALSE
  )
+
  ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
 # oews_nat <- read_csv(
 #   "data/bls_oews_national.csv",
@@ -209,12 +212,155 @@ msa_clean <- oews_msa |>
       NA_real_
     )
   )
- 
 
+
+#TASK 3 data prep
+ qcew_task_3 <- qcew_clean |>
+    filter(
+      #remove total all industries
+      industry_code != "10",
+      
+      #private
+      own_code == "5",
+      
+      #keep annual averages
+      qtr == "A",
+      
+      #valid wage and employment values
+      !is.na(annual_avg_wkly_wage),
+      !is.na(annual_avg_emplvl),
+      annual_avg_wkly_wage > 0,
+      annual_avg_emplvl > 0,
+      
+      #assigned census region
+      !is.na(region)
+    )
+ 
+ msa_task_3 <- msa_clean |>
+   filter(o_group == "major")
+ 
+ qcew_summary <- qcew_task_3 |>
+   group_by(region, industry_code, industry_clean) |>
+   summarise(
+     county_count = n_distinct(area_fips),
+     
+     #typical county
+     unweighted_median = median(annual_avg_wkly_wage),
+     
+     #typical worker
+     weighted_avg = weighted.mean(
+       annual_avg_wkly_wage,
+       w = annual_avg_emplvl
+     ),
+     
+     total_employment = sum(annual_avg_emplvl),
+     
+     gap_percent =
+       (weighted_avg - unweighted_median) /
+       unweighted_median * 100,
+     
+     .groups = "drop"
+   )
+ 
+ 
+ #comparing weighted to unweighted
+ ggplot(qcew_task_3,
+        aes(x = region, y = annual_avg_wkly_wage)) +
+   geom_boxplot(
+     fill = "lightblue",
+     alpha = 0.7,
+     outlier.alpha = 0.2
+   ) +
+   geom_point(
+     data = qcew_summary,
+     aes(x = region, y = weighted_avg),
+     inherit.aes = FALSE,
+     color = "red",
+     shape = 18,
+     size = 3
+   ) +
+   facet_wrap(~ industry_clean, scales = "free_y") +
+   labs(
+     title = "County Weekly Wages vs. Employment-Weighted Averages",
+     subtitle = "Boxplots show county distributions; red diamonds show weighted averages",
+     x = "Census Region",
+     y = "Average Weekly Wage ($)"
+   ) +
+   theme_minimal() +
+   theme(
+     axis.text.x = element_text(angle = 30, hjust = 1),
+     strip.text = element_text(face = "bold")
+   )
+ 
+ #county-based national calculation
+ qcew_national_county <- qcew_task_3 |>
+   group_by(industry_code, industry_clean) |>
+   summarise(
+     county_weighted_avg = weighted.mean(
+       annual_avg_wkly_wage,
+       w = annual_avg_emplvl
+     ),
+     county_total_employment = sum(annual_avg_emplvl),
+     .groups = "drop"
+   )
+
+ industries <- unique(qcew_task_3$industry_code)
+ 
+ bls_national <- bind_rows(lapply(industries, function(ind) {
+   file_ind <- gsub("-", "_", ind)
+   
+   url <- paste0(
+     "https://data.bls.gov/cew/data/api/2024/a/industry/",
+     file_ind, ".csv"
+   )
+   
+   read_csv(url, show_col_types = FALSE) |>
+     mutate(industry_code = as.character(industry_code)) |>
+     filter(
+       area_fips == "US000",
+       own_code == 5,
+       agglvl_code == 14
+     ) |>
+     select(
+       industry_code,
+       annual_avg_wkly_wage,
+       annual_avg_emplvl
+     )
+ }))
+ 
+ # 1. Which groups have the largest gap?
+ qcew_summary |>
+   arrange(desc(abs(gap_percent))) |>
+   select(region, industry_clean, county_count, unweighted_median, weighted_avg, gap_percent) |>
+   slice_head(n = 10)
+ 
+ # 2. Verify against BLS US000
+ verify <- qcew_national_county |>
+   inner_join(bls_national, by = "industry_code") |>
+   transmute(
+     industry_clean,
+     county_emp   = county_total_employment,
+     bls_emp      = annual_avg_emplvl,
+     emp_diff_pct = 100 * (county_emp - bls_emp) / bls_emp,
+     county_wage  = county_weighted_avg,
+     bls_wage     = annual_avg_wkly_wage,
+     wage_diff_pct = 100 * (county_wage - bls_wage) / bls_wage
+   )
+ 
+ verify
+ 
+ qcew_summary |>
+   arrange(desc(abs(gap_percent))) |>
+   select(region, industry_clean, county_count, unweighted_median, weighted_avg, gap_percent) |>
+   slice_head(n = 10)
+ 
+ qcew_summary |> filter(industry_clean == "Healthcare Social Assistance") |>
+   select(region, unweighted_median, weighted_avg, gap_percent)
+ 
 # --- END STEP 1b -------------------------------------------------------------
 
 # TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
-filter_choices <- c("TODO: Load your data in STEP 1")
+filter_choices <- sort(unique(qcew_task_3$industry_clean))
 
 # ==============================================================================
 # TODO (STEP 2): RUN YOUR STATISTICAL HYPOTHESIS TEST (Task 5A)
