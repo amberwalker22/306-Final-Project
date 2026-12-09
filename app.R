@@ -264,8 +264,7 @@ msa_clean <- oews_msa |>
  
  
  #comparing weighted to unweighted
- ggplot(qcew_task_3,
-        aes(x = region, y = annual_avg_wkly_wage)) +
+ task3_plot <- ggplot(qcew_task_3, aes(x = region, y = annual_avg_wkly_wage)) +
    geom_boxplot(
      fill = "lightblue",
      alpha = 0.7,
