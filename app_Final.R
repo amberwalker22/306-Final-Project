@@ -2046,7 +2046,7 @@ output$audit_table <- renderTable({
   # --- END STEP 7 -------------------------------------------------------------
   
   output$kpi_r2    <- renderValueBox({ valueBox("0.959", "Adjusted R²", color = "light-blue", width = NULL) })
-  output$kpi_n     <- renderValueBox({ valueBox("131", "Model Sample Size", color = "teal", width = NULL) })
+  output$kpi_n     <- renderValueBox({ valueBox("132", "Model Sample Size", color = "teal", width = NULL) })
   output$kpi_fstat <- renderValueBox({ valueBox("F = 438, p-value = 3.08e-84", "F-Statistic & p-value", color = "green", width = NULL) })
   
   
